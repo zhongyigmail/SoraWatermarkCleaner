@@ -51,10 +51,27 @@ def expand_bbox(
 
 
 class SoraWM:
-    def __init__(self, cleaner_type: CleanerType = CleanerType.LAMA):
+    def __init__(
+        self,
+        cleaner_type: CleanerType = CleanerType.LAMA,
+        left_expand_ratio: float = 0.12,
+        edge_expand_ratio: float = 0.04,
+    ):
+        """Create a cleaner with configurable bbox expansion margins.
+
+        Args:
+            cleaner_type: The inpainting backend to use.
+            left_expand_ratio: Extra proportion of bbox width to add on the left.
+                Increase this if a watermark shadow remains on the left side.
+            edge_expand_ratio: Proportion of bbox width/height added to the other
+                three sides. Keep modest to avoid over-inpainting.
+        """
+
         self.detector = SoraWaterMarkDetector()
         self.cleaner = WaterMarkCleaner(cleaner_type)
         self.cleaner_type = cleaner_type
+        self.left_expand_ratio = left_expand_ratio
+        self.edge_expand_ratio = edge_expand_ratio
 
     def run_batch(
         self,
@@ -165,7 +182,11 @@ class SoraWM:
             detection_result = self.detector.detect(frame)
             if detection_result["detected"]:
                 expanded_bbox = expand_bbox(
-                    detection_result["bbox"], frame_width=width, frame_height=height
+                    detection_result["bbox"],
+                    frame_width=width,
+                    frame_height=height,
+                    left_expand_ratio=self.left_expand_ratio,
+                    edge_expand_ratio=self.edge_expand_ratio,
                 )
                 frame_bboxes[idx] = {"bbox": expanded_bbox}
                 x1, y1, x2, y2 = expanded_bbox
