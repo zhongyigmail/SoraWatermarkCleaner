@@ -19,6 +19,37 @@ from sorawm.watermark_detector import SoraWaterMarkDetector
 VIDEO_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv", ".webm"]
 
 
+def expand_bbox(
+    bbox: tuple[int, int, int, int],
+    frame_width: int,
+    frame_height: int,
+    left_expand_ratio: float = 0.12,
+    edge_expand_ratio: float = 0.04,
+) -> tuple[int, int, int, int]:
+    """Expand the detected bbox to cover residual artifacts.
+
+    The left side receives a larger expansion to better capture trailing
+    watermark shadows that often remain after inpainting. Other edges get a
+    modest buffer to avoid over-cropping while keeping the mask inside frame
+    boundaries.
+    """
+
+    x1, y1, x2, y2 = bbox
+    width = max(x2 - x1, 1)
+    height = max(y2 - y1, 1)
+
+    left_expand = max(2, int(width * left_expand_ratio))
+    right_expand = max(1, int(width * edge_expand_ratio))
+    vertical_expand = max(1, int(height * edge_expand_ratio))
+
+    new_x1 = max(0, x1 - left_expand)
+    new_x2 = min(frame_width, x2 + right_expand)
+    new_y1 = max(0, y1 - vertical_expand)
+    new_y2 = min(frame_height, y2 + vertical_expand)
+
+    return new_x1, new_y1, new_x2, new_y2
+
+
 class SoraWM:
     def __init__(self, cleaner_type: CleanerType = CleanerType.LAMA):
         self.detector = SoraWaterMarkDetector()
@@ -133,8 +164,11 @@ class SoraWM:
         ):
             detection_result = self.detector.detect(frame)
             if detection_result["detected"]:
-                frame_bboxes[idx] = {"bbox": detection_result["bbox"]}
-                x1, y1, x2, y2 = detection_result["bbox"]
+                expanded_bbox = expand_bbox(
+                    detection_result["bbox"], frame_width=width, frame_height=height
+                )
+                frame_bboxes[idx] = {"bbox": expanded_bbox}
+                x1, y1, x2, y2 = expanded_bbox
                 bbox_centers.append((int((x1 + x2) / 2), int((y1 + y2) / 2)))
                 bboxes.append((x1, y1, x2, y2))
 
